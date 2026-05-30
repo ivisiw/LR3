@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.lr3.model.Character
 import com.example.lr3.ui.CharacterDetailUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -26,57 +27,94 @@ fun CharacterDetailScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .padding(innerPadding)
-                .padding(16.dp)
+                .fillMaxSize()
         ) {
             when (uiState) {
                 is CharacterDetailUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Загрузка")
-                        }
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Загрузка")
                     }
                 }
 
                 is CharacterDetailUiState.Error -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(uiState.message, color = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = onRetry) { Text("Повторить") }
-                        }
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(uiState.message, color = MaterialTheme.colorScheme.error)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = onRetry) { Text("Повторить") }
                     }
                 }
 
                 is CharacterDetailUiState.Success -> {
-                    val character = uiState.character
-
-                    Text(
-                        text = character.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = CardDefaults.cardElevation(6.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Статус", fontWeight = FontWeight.Bold)
-                            Text(character.status)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text("Вид", fontWeight = FontWeight.Bold)
-                            Text(character.species)
-                        }
-                    }
+                    CharacterDetailContent(character = uiState.character)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CharacterDetailContent(character: Character) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = character.name,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            elevation = CardDefaults.cardElevation(6.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                DetailRow(label = "Статус", value = character.status)
+                DetailRow(label = "Вид", value = character.species)
+                if (character.type.isNotBlank()) {
+                    DetailRow(label = "Тип", value = character.type)
+                }
+                DetailRow(label = "Пол", value = character.gender)
+                DetailRow(label = "Происхождение", value = character.originName)
+                DetailRow(label = "Локация", value = character.locationName)
+                DetailRow(label = "Эпизодов", value = character.episodeCount.toString())
+                DetailRow(label = "Добавлен", value = character.created)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1.5f)
+        )
+    }
+    HorizontalDivider()
 }

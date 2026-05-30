@@ -1,9 +1,14 @@
 package com.example.lr3.data.remote
 
 import com.example.lr3.model.Character
+import com.google.gson.annotations.SerializedName
 
 data class CharacterResponse(
     val results: List<CharacterDto>
+)
+
+data class LocationDto(
+    val name: String
 )
 
 data class CharacterDto(
@@ -11,6 +16,12 @@ data class CharacterDto(
     val name: String,
     val status: String,
     val species: String,
+    val type: String,
+    val gender: String,
+    val origin: LocationDto,
+    val location: LocationDto,
+    val episode: List<String>,
+    val created: String
 )
 
 fun CharacterDto.toDomain(): Character {
@@ -19,5 +30,11 @@ fun CharacterDto.toDomain(): Character {
         name = name,
         status = status,
         species = species,
+        type = type,
+        gender = gender,
+        originName = origin.name,
+        locationName = location.name,
+        episodeCount = episode.size,
+        created = created.take(10)
     )
 }

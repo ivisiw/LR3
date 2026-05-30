@@ -8,9 +8,3 @@ sealed class CharacterUiState {
     object Empty : CharacterUiState()
     data class Error(val message: String) : CharacterUiState()
 }
-
-sealed class CharacterDetailUiState {
-    object Loading : CharacterDetailUiState()
-    data class Success(val character: Character) : CharacterDetailUiState()
-    data class Error(val message: String) : CharacterDetailUiState()
-}
