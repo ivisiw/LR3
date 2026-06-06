@@ -15,7 +15,8 @@ import com.example.lr3.ui.CharacterDetailUiState
 fun CharacterDetailScreen(
     uiState: CharacterDetailUiState,
     onRetry: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onFavouriteClick: (Character) -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -40,7 +41,7 @@ fun CharacterDetailScreen(
                     ) {
                         CircularProgressIndicator()
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Загрузка")
+                        Text("Загрузка...")
                     }
                 }
 
@@ -56,43 +57,51 @@ fun CharacterDetailScreen(
                 }
 
                 is CharacterDetailUiState.Success -> {
-                    CharacterDetailContent(character = uiState.character)
+                    val character = uiState.character
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = character.name,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            elevation = CardDefaults.cardElevation(6.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                DetailRow("Статус", character.status)
+                                DetailRow("Вид", character.species)
+                                if (character.type.isNotBlank()) {
+                                    DetailRow("Тип", character.type)
+                                }
+                                DetailRow("Пол", character.gender)
+                                DetailRow("Происхождение", character.originName)
+                                DetailRow("Локация", character.locationName)
+                                DetailRow("Эпизодов", character.episodeCount.toString())
+                                DetailRow("Добавлен", character.created)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Button(
+                            onClick = { onFavouriteClick(character) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (character.isFavourite) "Убрать из избранного"
+                                else "Добавить в избранное"
+                            )
+                        }
+                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CharacterDetailContent(character: Character) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Text(
-            text = character.name,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(6.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                DetailRow(label = "Статус", value = character.status)
-                DetailRow(label = "Вид", value = character.species)
-                if (character.type.isNotBlank()) {
-                    DetailRow(label = "Тип", value = character.type)
-                }
-                DetailRow(label = "Пол", value = character.gender)
-                DetailRow(label = "Происхождение", value = character.originName)
-                DetailRow(label = "Локация", value = character.locationName)
-                DetailRow(label = "Эпизодов", value = character.episodeCount.toString())
-                DetailRow(label = "Добавлен", value = character.created)
             }
         }
     }
@@ -106,15 +115,8 @@ private fun DetailRow(label: String, value: String) {
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = label,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            modifier = Modifier.weight(1.5f)
-        )
+        Text(label, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(value, modifier = Modifier.weight(1.5f))
     }
     HorizontalDivider()
 }

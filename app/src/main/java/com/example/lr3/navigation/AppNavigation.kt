@@ -2,38 +2,35 @@ package com.example.lr3.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.lr3.data.CharacterRepository
 import com.example.lr3.ui.CharacterViewModel
 import com.example.lr3.ui.screens.CharacterDetailScreen
 import com.example.lr3.ui.screens.CharacterListScreen
+
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
-    val viewModel: CharacterViewModel = viewModel(
-        factory = CharacterViewModel.Factory(CharacterRepository())
-    )
-    val listState by viewModel.listState.collectAsState()
-    val detailState by viewModel.detailState.collectAsState()
 
     NavHost(navController = navController, startDestination = "list") {
 
         composable("list") {
+            val viewModel: CharacterViewModel = hiltViewModel()
             CharacterListScreen(
-                state = listState,
+                uiState = viewModel.uiState,
+                searchQuery = viewModel.searchQuery,
+                selectedStatus = viewModel.selectedStatus,
+                favourites = viewModel.favourites,
                 onSearchChange = viewModel::onSearchChange,
                 onStatusChange = viewModel::onStatusChange,
                 onCharacterClick = { id -> navController.navigate("detail/$id") },
                 onRetry = viewModel::retry,
                 onLoadMore = viewModel::loadNextPage,
-                onRetryLoadMore = viewModel::retryLoadMore
+                onFavouriteClick = viewModel::onFavouriteClick
             )
         }
 
@@ -42,15 +39,17 @@ fun AppNavigation() {
             arguments = listOf(navArgument("characterId") { type = NavType.IntType })
         ) { backStackEntry ->
             val id = backStackEntry.arguments?.getInt("characterId") ?: return@composable
+            val viewModel: CharacterViewModel = hiltViewModel()
 
             LaunchedEffect(id) {
                 viewModel.loadCharacter(id)
             }
 
             CharacterDetailScreen(
-                uiState = detailState,
+                uiState = viewModel.detailState,
                 onRetry = { viewModel.loadCharacter(id) },
-                onBack = { navController.navigateUp() }
+                onBack = { navController.navigateUp() },
+                onFavouriteClick = viewModel::onFavouriteClick
             )
         }
     }

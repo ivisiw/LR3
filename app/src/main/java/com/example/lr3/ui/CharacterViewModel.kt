@@ -1,170 +1,203 @@
 package com.example.lr3.ui
 
+import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.lr3.data.CharacterRepository
 import com.example.lr3.model.Character
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import javax.inject.Inject
 
-data class CharacterListState(
-    val characters: List<Character> = emptyList(),
-    val searchQuery: String = "",
-    val selectedStatus: String = "",
-    val isLoading: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val error: String? = null,
-    val loadMoreError: String? = null,
-    val isEmpty: Boolean = false,
-    val currentPage: Int = 1,
-    val endReached: Boolean = false
-)
+// --- UiState для списка ---
+sealed class CharacterUiState {
+    object Loading : CharacterUiState()
+    data class Success(
+        val characters: List<Character>,
+        val endReached: Boolean = false,
+        val paginationError: Boolean = false
+    ) : CharacterUiState()
+    object Empty : CharacterUiState()
+    data class Error(val message: String) : CharacterUiState()
+}
 
+// --- UiState для деталки ---
 sealed class CharacterDetailUiState {
     object Loading : CharacterDetailUiState()
     data class Success(val character: Character) : CharacterDetailUiState()
     data class Error(val message: String) : CharacterDetailUiState()
 }
 
-class CharacterViewModel(
+// --- ViewModel ---
+@HiltViewModel
+class CharacterViewModel @Inject constructor(
     private val repository: CharacterRepository
 ) : ViewModel() {
 
-    private val _listState = MutableStateFlow(CharacterListState())
-    val listState: StateFlow<CharacterListState> = _listState.asStateFlow()
+    var uiState by mutableStateOf<CharacterUiState>(CharacterUiState.Loading)
+        private set
 
-    private val _detailState = MutableStateFlow<CharacterDetailUiState>(CharacterDetailUiState.Loading)
-    val detailState: StateFlow<CharacterDetailUiState> = _detailState.asStateFlow()
+    var detailState by mutableStateOf<CharacterDetailUiState>(CharacterDetailUiState.Loading)
+        private set
 
+    var searchQuery by mutableStateOf("")
+        private set
+
+    var selectedStatus by mutableStateOf("")
+        private set
+
+    var favourites by mutableStateOf<List<Character>>(emptyList())
+        private set
+
+    private var currentPage = 1
+    private var isLoading = false
+    private var endReached = false
+    private var characters = listOf<Character>()
+    private var requestId = 0
     private var searchJob: Job? = null
-    private var loadJob: Job? = null
+    private var detailRequestId = 0
 
     init {
         loadInitial()
     }
 
     fun loadInitial() {
-        _listState.update {
-            it.copy(
-                currentPage = 1,
-                endReached = false,
-                characters = emptyList(),
-                error = null,
-                isEmpty = false
-            )
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            currentPage = 1
+            endReached = false
+            characters = emptyList()
+            loadFavourites()
+            loadCharacters(loadMore = false)
         }
-        load(loadMore = false)
     }
 
     fun onSearchChange(query: String) {
-        _listState.update { it.copy(searchQuery = query) }
+        searchQuery = query
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             delay(500)
-            _listState.update {
-                it.copy(currentPage = 1, endReached = false, characters = emptyList())
-            }
-            load(loadMore = false)
+            currentPage = 1
+            endReached = false
+            characters = emptyList()
+            loadCharacters(loadMore = false)
         }
     }
 
     fun onStatusChange(status: String) {
-        _listState.update {
-            it.copy(
-                selectedStatus = status,
-                currentPage = 1,
-                endReached = false,
-                characters = emptyList()
-            )
+        selectedStatus = status
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            currentPage = 1
+            endReached = false
+            characters = emptyList()
+            loadCharacters(loadMore = false)
         }
-        load(loadMore = false)
+    }
+
+    private suspend fun loadFavourites() {
+        try {
+            favourites = repository.getFavourites()
+        } catch (e: Exception) {
+            favourites = emptyList()
+        }
+    }
+
+    private suspend fun loadCharacters(loadMore: Boolean = false) {
+        if (isLoading || endReached) return
+        val currentRequest = ++requestId
+        isLoading = true
+
+        if (!loadMore) {
+            uiState = CharacterUiState.Loading
+        }
+
+        try {
+            val result = repository.searchCharacters(searchQuery, currentPage, selectedStatus)
+            if (currentRequest != requestId) return
+
+            if (result.isEmpty()) {
+                endReached = true
+                uiState = if (loadMore && characters.isNotEmpty()) {
+                    CharacterUiState.Success(characters = characters, endReached = true)
+                } else {
+                    CharacterUiState.Empty
+                }
+                return
+            }
+
+            characters = if (loadMore) characters + result else result
+            uiState = CharacterUiState.Success(characters = characters, endReached = endReached)
+            currentPage++
+        } catch (e: Exception) {
+            if (!loadMore) {
+                uiState = CharacterUiState.Error("Ошибка загрузки")
+            } else {
+                uiState = CharacterUiState.Success(
+                    characters = characters,
+                    endReached = endReached,
+                    paginationError = true
+                )
+            }
+        } finally {
+            isLoading = false
+        }
     }
 
     fun loadNextPage() {
-        val state = _listState.value
-        if (state.isLoading || state.isLoadingMore || state.endReached) return
-        load(loadMore = true)
-    }
-
-    fun retry() = loadInitial()
-
-    fun retryLoadMore() = load(loadMore = true)
-
-    private fun load(loadMore: Boolean) {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            val state = _listState.value
-
-            if (loadMore) {
-                _listState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
-            } else {
-                _listState.update { it.copy(isLoading = true, error = null, isEmpty = false) }
-            }
-
-            try {
-                val result = repository.searchCharacters(
-                    query = state.searchQuery,
-                    page = if (loadMore) state.currentPage else 1,
-                    status = state.selectedStatus
-                )
-
-                if (result.isEmpty()) {
-                    _listState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            endReached = true,
-                            isEmpty = !loadMore && it.characters.isEmpty()
-                        )
-                    }
-                } else {
-                    _listState.update {
-                        val newList = if (loadMore) it.characters + result else result
-                        it.copy(
-                            characters = newList,
-                            isLoading = false,
-                            isLoadingMore = false,
-                            currentPage = (if (loadMore) it.currentPage else 1) + 1,
-                            isEmpty = false
-                        )
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (loadMore) {
-                    _listState.update {
-                        it.copy(isLoadingMore = false, loadMoreError = "Не удалось загрузить страницу")
-                    }
-                } else {
-                    _listState.update {
-                        it.copy(isLoading = false, error = "Ошибка загрузки")
-                    }
-                }
-            }
+        viewModelScope.launch {
+            if (isLoading || endReached) return@launch
+            loadCharacters(true)
         }
     }
 
     fun loadCharacter(id: Int) {
         viewModelScope.launch {
-            _detailState.value = CharacterDetailUiState.Loading
+            val currentRequest = ++detailRequestId
+            detailState = CharacterDetailUiState.Loading
             try {
                 val result = repository.getCharacter(id)
-                _detailState.value = CharacterDetailUiState.Success(result)
-            } catch (_: Exception) {
-                _detailState.value = CharacterDetailUiState.Error("Ошибка загрузки")
+                if (currentRequest != detailRequestId) return@launch
+                detailState = CharacterDetailUiState.Success(result)
+            } catch (e: Exception) {
+                if (currentRequest != detailRequestId) return@launch
+                detailState = CharacterDetailUiState.Error("Ошибка загрузки")
             }
         }
     }
 
-    class Factory(private val repository: CharacterRepository) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CharacterViewModel(repository) as T
+    fun onFavouriteClick(character: Character) {
+        viewModelScope.launch {
+            try {
+                repository.toggleFavourite(character)
+                val newIsFav = !character.isFavourite
+
+                // обновляем список
+                val updated = characters.map {
+                    if (it.id == character.id) it.copy(isFavourite = newIsFav) else it
+                }
+                characters = updated
+                val state = uiState
+                if (state is CharacterUiState.Success) {
+                    uiState = state.copy(characters = updated)
+                }
+
+                // обновляем деталку если открыта
+                val det = detailState
+                if (det is CharacterDetailUiState.Success && det.character.id == character.id) {
+                    detailState = CharacterDetailUiState.Success(
+                        det.character.copy(isFavourite = newIsFav)
+                    )
+                }
+
+                loadFavourites()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
+    }
+
+    fun retry() {
+        loadInitial()
     }
 }

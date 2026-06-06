@@ -10,5 +10,6 @@ data class Character(
     val originName: String,
     val locationName: String,
     val episodeCount: Int,
-    val created: String
+    val created: String,
+    val isFavourite: Boolean = false
 )

@@ -13,18 +13,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.lr3.model.Character
-import com.example.lr3.ui.CharacterListState
+import com.example.lr3.ui.CharacterUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharacterListScreen(
-    state: CharacterListState,
+    uiState: CharacterUiState,
+    searchQuery: String,
+    selectedStatus: String,
+    favourites: List<Character>,
     onSearchChange: (String) -> Unit,
     onStatusChange: (String) -> Unit,
     onCharacterClick: (Int) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onRetryLoadMore: () -> Unit
+    onFavouriteClick: (Character) -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -39,7 +42,7 @@ fun CharacterListScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
-                value = state.searchQuery,
+                value = searchQuery,
                 onValueChange = onSearchChange,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Поиск по имени") },
@@ -50,46 +53,69 @@ fun CharacterListScreen(
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(
-                    listOf("" to "All", "alive" to "Alive", "dead" to "Dead", "unknown" to "Unknown")
+                    listOf("" to "Все", "alive" to "Живые", "dead" to "Мёртвые", "unknown" to "Неизвестно")
                 ) { (value, label) ->
                     FilterChip(
-                        selected = state.selectedStatus == value,
+                        selected = selectedStatus == value,
                         onClick = { onStatusChange(value) },
                         label = { Text(label) }
-                        )
-                    }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            when {
-                state.isLoading -> {
+            when (uiState) {
+                is CharacterUiState.Loading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Загрузка")
+                            Text("Загрузка...")
                         }
                     }
                 }
 
-                state.error != null -> {
+                is CharacterUiState.Error -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(state.error, color = MaterialTheme.colorScheme.error)
+                            Text(uiState.message, color = MaterialTheme.colorScheme.error)
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(onClick = onRetry) { Text("Повторить") }
                         }
                     }
                 }
 
-                state.isEmpty -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Ничего не найдено")
+                is CharacterUiState.Empty -> {
+                    if (favourites.isNotEmpty()) {
+                        LazyColumn {
+                            item {
+                                Text(
+                                    "Избранные",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                            items(favourites, key = { "fav_${it.id}" }) { character ->
+                                CharacterCard(
+                                    character = character,
+                                    onClick = { onCharacterClick(character.id) },
+                                    onFavouriteClick = onFavouriteClick
+                                )
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("Ничего не найдено")
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Ничего не найдено")
+                        }
                     }
                 }
 
-                else -> {
+                is CharacterUiState.Success -> {
                     val listState = rememberLazyListState()
 
                     val shouldLoadMore = remember {
@@ -100,45 +126,59 @@ fun CharacterListScreen(
                         }
                     }
                     LaunchedEffect(shouldLoadMore.value) {
-                        if (shouldLoadMore.value) onLoadMore()
+                        if (shouldLoadMore.value && !uiState.endReached) onLoadMore()
                     }
 
                     LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.characters, key = { it.id }) { character ->
-                            CharacterCard(
-                                character = character,
-                                onClick = { onCharacterClick(character.id) }
-                            )
-                        }
-
-                        if (state.isLoadingMore) {
+                        // Блок избранных показываем только когда поиск пуст
+                        if (searchQuery.isBlank() && favourites.isNotEmpty()) {
                             item {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                }
+                                Text(
+                                    "Избранные",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                            items(favourites, key = { "fav_${it.id}" }) { character ->
+                                CharacterCard(
+                                    character = character,
+                                    onClick = { onCharacterClick(character.id) },
+                                    onFavouriteClick = onFavouriteClick
+                                )
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "Все персонажи",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
                             }
                         }
 
-                        if (state.loadMoreError != null) {
+                        items(uiState.characters, key = { it.id }) { character ->
+                            CharacterCard(
+                                character = character,
+                                onClick = { onCharacterClick(character.id) },
+                                onFavouriteClick = onFavouriteClick
+                            )
+                        }
+
+                        if (uiState.paginationError) {
                             item {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        state.loadMoreError,
+                                        "Не удалось загрузить страницу",
                                         color = MaterialTheme.colorScheme.error
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    OutlinedButton(onClick = onRetryLoadMore) {
-                                        Text("Повторить")
-                                    }
+                                    OutlinedButton(onClick = onLoadMore) { Text("Повторить") }
                                 }
                             }
                         }
@@ -150,23 +190,37 @@ fun CharacterListScreen(
 }
 
 @Composable
-fun CharacterCard(character: Character, onClick: () -> Unit) {
+fun CharacterCard(
+    character: Character,
+    onClick: () -> Unit,
+    onFavouriteClick: (Character) -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(4.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(character.name, fontWeight = FontWeight.Bold)
-            Text("${character.species} · ${character.status}")
-            if (character.locationName.isNotBlank()) {
-                Text(
-                    " ${character.locationName}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(character.name, fontWeight = FontWeight.Bold)
+                Text("${character.species} · ${character.status}")
+                if (character.locationName.isNotBlank()) {
+                    Text(
+                        "📍 ${character.locationName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(onClick = { onFavouriteClick(character) }) {
+                Text(if (character.isFavourite) "★" else "☆")
             }
         }
     }
 }
+
